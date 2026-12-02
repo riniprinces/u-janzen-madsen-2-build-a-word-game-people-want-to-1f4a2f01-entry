@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Last Letter — a word-chain ladder game</title>
+<style>
+  :root {
+    --ink: #f4efe4;
+    --ink-dim: #b9b2a0;
+    --paper: #171410;
+    --panel: #221d16;
+    --line: #3a3226;
+    --gold: #f2c14e;
+    --green: #7ec98a;
+    --red: #e56b5d;
+    --blue: #7fb7d9;
+    --violet: #b39ddb;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0e0c09; overflow: hidden; }
+  body {
+    font-family: Georgia, "Times New Roman", serif;
+    color: var(--ink);
+    display: flex; align-items: center; justify-content: center;
+  }
+  #stage {
+    position: relative;
+    width: 1280px; height: 720px;
+    flex: 0 0 auto;
+    background:
+      radial-gradient(900px 500px at 20% -10%, #2b2113 0%, transparent 60%),
+      radial-gradient(700px 420px at 95% 110%, #1d2a33 0%, transparent 55%),
+      var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    overflow: hidden;
+    transform-origin: center center;
+  }
+  .screen { position: absolute; inset: 0; display: none; padding: 28px 40px; }
+  .screen.on { display: flex; flex-direction: column; }
+  h1 { margin: 0; font-size: 84px; line-height: 0.95; letter-spacing: 2px; color: var(--gold); text-transform: uppercase; }
+  h1 .thin { color: var(--ink); font-weight: 400; }
+  .tagline { font-size: 22px; color: var(--ink-dim); font-style: italic; margin: 10px 0 0; }
+  .rule-card {
+    margin-top: 22px; padding: 16px 20px;
+    background: var(--panel); border: 1px solid var(--line); border-left: 6px solid var(--gold);
+    border-radius: 10px; font-size: 24px; line-height: 1.35;
+  }
+  .rule-card b { color: var(--gold); }
+  .steps { display: flex; gap: 16px; margin-top: 18px; }
+  .step {
+    flex: 1; padding: 14px 16px; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 10px; font-size: 17px; line-height: 1.4;
+  }
+  .step .n {
+    display: inline-block; width: 30px; height: 30px; line-height: 30px; text-align: center;
+    border-radius: 50%; background: var(--gold); color: #171410; font-weight: bold; margin-bottom: 8px;
+  }
+  .step b { color: var(--ink); }
+  .example {
+    margin-top: 18px; font-size: 19px; color: var(--ink-dim);
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  }
+  .example .w {
+    background: #2e2718; border: 1px solid var(--line); border-radius: 8px;
+    padding: 6px 12px; color: var(--ink); font-weight: bold;
+  }
+  .example .w .last { color: var(--gold); }
+  .example .arrow { color: var(--gold); font-size: 22px; }
+  .foot { margin-top: auto; display: flex; justify-content: space-between; align-items: flex-end; }
+  .controls { font-size: 16px; color: var(--ink-dim); line-height: 1.7; }
+  .controls kbd {
+    background: #33291a; border: 1px solid var(--line); border-bottom-width: 3px;
+    border-radius: 6px; padding: 2px 8px; font-family: inherit; color: var(--ink);
+  }
+  .big-btn {
+    font-family: inherit; font-size: 26px; font-weight: bold; letter-spacing: 1px;
+    color: #171410; background: var(--gold); border: none; border-radius: 12px;
+    padding: 16px 34px; cursor: pointer; box-shadow: 0 4px 0 #a97f1e;
+  }
+  .big-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #a97f1e; }
+  .best-line { font-size: 16px; color: var(--ink-dim); margin-top: 8px; text-align: right; }
+
+  /* ---- play screen ---- */
+  #screen-play { padding: 20px 36px; }
+  .hud { display: flex; gap: 28px; align-items: baseline; }
+  .hud .score { font-size: 30px; }
+  .hud .score b { color: var(--gold); font-size: 40px; }
+  .hud .meta { font-size: 18px; color: var(--ink-dim); }
+  .hud .meta b { color: var(--ink); }
+  .hud .right { margin-left: auto; text-align: right; }
+  .timer-wrap { margin-top: 10px; height: 14px; background: #2a2318; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  #timer-bar { height: 100%; width: 100%; background: var(--green); transition: width 0.1s linear; }
+  #timer-bar.low { background: var(--red); }
+  .timer-label { font-size: 15px; color: var(--ink-dim); margin-top: 4px; }
+  .play-main { display: flex; gap: 28px; margin-top: 14px; flex: 1; min-height: 0; }
+  .ladder {
+    width: 300px; flex: 0 0 300px; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; overflow: hidden;
+  }
+  .ladder h2 { margin: 0 0 10px; font-size: 16px; letter-spacing: 2px; text-transform: uppercase; color: var(--ink-dim); }
+  .rung { display: flex; justify-content: space-between; font-size: 20px; padding: 5px 0; border-bottom: 1px dashed #33291a; }
+  .rung .len { color: var(--ink-dim); font-size: 15px; }
+  .rung.latest { color: var(--gold); font-weight: bold; }
+  .rung.latest .len { color: var(--gold); }
+  .ladder .empty { color: var(--ink-dim); font-style: italic; font-size: 17px; }
+  .answer { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .need { font-size: 20px; color: var(--ink-dim); }
+  .need .letter {
+    display: inline-block; font-size: 64px; font-weight: bold; color: #171410;
+    background: var(--gold); border-radius: 14px; width: 84px; height: 84px; line-height: 84px;
+    text-align: center; margin: 0 6px; vertical-align: middle; box-shadow: 0 4px 0 #a97f1e;
+  }
+  .need .minlen { color: var(--ink); font-weight: bold; }
+  .current-word {
+    margin-top: 18px; min-height: 74px; font-size: 58px; font-weight: bold; letter-spacing: 4px;
+    text-transform: uppercase; color: var(--ink);
+  }
+  .current-word .bad { color: var(--red); }
+  #word-input {
+    margin-top: 6px; width: 520px; max-width: 90%; font-family: inherit; font-size: 30px;
+    text-align: center; text-transform: uppercase; letter-spacing: 3px;
+    background: #0f0d0a; color: var(--ink); border: 2px solid var(--line); border-radius: 12px;
+    padding: 12px 16px; outline: none;
+  }
+  #word-input:focus { border-color: var(--gold); }
+  .hint-line { margin-top: 14px; font-size: 17px; color: var(--ink-dim); }
+  .feedback { margin-top: 10px; min-height: 30px; font-size: 21px; font-weight: bold; }
+  .feedback.good { color: var(--green); }
+  .feedback.bad { color: var(--red); }
+  .feedback.shake { animation: shake 0.3s; }
+  @keyframes shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-7px); } 75% { transform: translateX(7px); } }
+  .strikes { font-size: 17px; color: var(--ink-dim); margin-top: 6px; }
+  .strikes .dot { color: var(--red); font-size: 22px; letter-spacing: 4px; }
+  .strikes .dot.off { color: #4a4234; }
+  .play-foot { display: flex; justify-content: space-between; font-size: 15px; color: var(--ink-dim); }
+  .play-foot kbd {
+    background: #33291a; border: 1px solid var(--line); border-radius: 5px; padding: 1px 7px; color: var(--ink);
+  }
+
+  /* ---- over screen ---- */
+  #screen-over { align-items: center; text-align: center; }
+  #screen-over h1 { font-size: 64px; }
+  .final-score { margin-top: 14px; font-size: 26px; color: var(--ink-dim); }
+  .final-score b { font-size: 64px; color: var(--gold); display: block; line-height: 1.1; }
+  .stats { display: flex; gap: 16px; margin-top: 20px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 22px; }
+  .stat .v { font-size: 34px; font-weight: bold; color: var(--ink); }
+  .stat .k { font-size: 14px; color: var(--ink-dim); text-transform: uppercase; letter-spacing: 1px; }
+  .over-chain { margin-top: 18px; font-size: 18px; color: var(--ink-dim); max-width: 900px; line-height: 1.7; }
+  .over-chain b { color: var(--ink); }
+  .over-reason { margin-top: 10px; font-size: 19px; font-style: italic; color: var(--ink-dim); }
+  #screen-over .foot { width: 100%; }
+
+  /* ---- pause overlay ---- */
+  #pause-veil {
+    position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(14, 12, 9, 0.82); z-index: 5;
+  }
+  #pause-veil.on { display: flex; }
+  #pause-veil .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    padding: 30px 44px; text-align: center;
+  }
+  #pause-veil h2 { margin: 0 0 8px; font-size: 40px; color: var(--gold); }
+  #pause-veil p { margin: 0 0 18px; color: var(--ink-dim); font-size: 18px; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <!-- Title / how-to-play -->
+  <section class="screen on" id="screen-title">
+    <h1>The <span class="thin">Last</span><br>Letter</h1>
+    <p class="tagline">A word-chain ladder race against a shrinking clock.</p>
+    <div class="rule-card">Each word you type must <b>start with the last letter</b> of the word before it — and be <b>one letter longer</b>, up to 9 letters. The clock shrinks every rung. How high can your ladder climb?</div>
+    <div class="steps">
+      <div class="step"><span class="n">1</span><br><b>Read the last letter.</b><br>The big gold tile tells you the letter your next word must start with.</div>
+      <div class="step"><span class="n">2</span><br><b>Type a longer word.</b><br>Every rung raises the minimum length by one, up to 9 letters. Rare letters score more.</div>
+      <div class="step"><span class="n">3</span><br><b>Beat the clock.</b><br>Each rung gives you less time. Three bad words end the climb.</div>
+    </div>
+    <div class="example">Example ladder:
+      <span class="w">ORCHAR<span class="last">D</span></span><span class="arrow">→</span>
+      <span class="w"><span class="last">D</span>OLPHI<span class="last">N</span></span><span class="arrow">→</span>
+      <span class="w"><span class="last">N</span>IGHTINGAL<span class="last">E</span></span><span class="arrow">→</span>
+      <span class="w"><span class="last">E</span>LEPHANT<span class="last">S</span></span>
+    </div>
+    <div class="foot">
+      <div class="controls"><kbd>Enter</kbd> submit a word &nbsp; <kbd>Esc</kbd> pause &nbsp; <kbd>Backspace</kbd> fix a typo<br>Mouse: click <b>Start the climb</b> — typing works in the box below.</div>
+      <div>
+        <button class="big-btn" id="start-btn">Start the climb</button>
+        <div class="best-line" id="title-best"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Play -->
+  <section class="screen" id="screen-play">
+    <div class="hud">
+      <div class="score">Score <b id="hud-score">0</b></div>
+      <div class="meta">Rung <b id="hud-rung">1</b> &nbsp;·&nbsp; Streak <b id="hud-streak">0</b></div>
+      <div class="meta right">Best <b id="hud-best">0</b></div>
+    </div>
+    <div class="timer-wrap"><div id="timer-bar"></div></div>
+    <div class="timer-label" id="timer-label"></div>
+    <div class="play-main">
+      <div class="ladder">
+        <h2>Your ladder</h2>
+        <div id="ladder-list"></div>
+      </div>
+      <div class="answer">
+        <div class="need">Your word must start with <span class="letter" id="need-letter">?</span> and be at least <span class="minlen" id="need-min">4</span> letters</div>
+        <div class="current-word" id="current-word"></div>
+        <input id="word-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="16" placeholder="TYPE A WORD">
+        <div class="hint-line">Rare letters (Q Z X J K) are worth more · no word twice · Enter submits</div>
+        <div class="feedback" id="feedback"></div>
+        <div class="strikes">Strikes: <span id="strike-dots"><span class="dot off">●</span><span class="dot off">●</span><span class="dot off">●</span></span></div>
+      </div>
+    </div>
+    <div class="play-foot">
+      <span><kbd>Enter</kbd> submit &nbsp; <kbd>Esc</kbd> pause</span>
+      <span id="play-tip">Tip: long words with rare letters climb fastest.</span>
+    </div>
+  </section>
+
+  <!-- Game over -->
+  <section class="screen" id="screen-over">
+    <h1>The ladder falls</h1>
+    <div class="final-score">Final score<b id="final-score">0</b></div>
+    <div class="stats">
+      <div class="stat"><div class="v" id="stat-rungs">0</div><div class="k">Rungs climbed</div></div>
+      <div class="stat"><div class="v" id="stat-longest">—</div><div class="k">Longest word</div></div>
+      <div class="stat"><div class="v" id="stat-streak">0</div><div class="k">Best streak</div></div>
+      <div class="stat"><div class="v" id="stat-best">0</div><div class="k">Best score</div></div>
+    </div>
+    <div class="over-chain" id="over-chain"></div>
+    <div class="over-reason" id="over-reason"></div>
+    <div class="foot">
+      <div class="controls"><kbd>Enter</kbd> climb again &nbsp; <kbd>Esc</kbd> back to the title</div>
+      <button class="big-btn" id="again-btn">Climb again</button>
+    </div>
+  </section>
+
+  <div id="pause-veil">
+    <div class="card">
+      <h2>Paused</h2>
+      <p>The clock is waiting. Take a breath.</p>
+      <button class="big-btn" id="resume-btn">Keep climbing</button>
+    </div>
+  </div>
+  <p id="status" role="status" aria-live="polite"></p>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
